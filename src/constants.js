@@ -1,1 +1,5 @@
-export const DB_NAME = 'auth-service';
+const DB_NAME = 'authService';
+
+module.exports = {
+    DB_NAME
+}
