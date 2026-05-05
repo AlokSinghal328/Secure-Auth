@@ -108,9 +108,44 @@ const loginUser = AsyncHandler(async (req, res) => {
             .cookie('refreshToken', refreshToken, cookieOptions)
             .json(new ApiResponse(200, userData, 'User logged in successfully'));
 
-})
+});
+
+const getUserProfile = AsyncHandler(async (req, res) => {
+    return res.status(200).json(
+        new ApiResponse(200, req.user, 'User profile retrieved successfully')
+    ); 
+});
+
+const logoutUser = AsyncHandler(async (req, res) => {
+    // clear the refresh token in the database
+    await User.findByIdAndUpdate(
+        req.user._id,
+        {
+            $unset: {refreshToken: 1},
+        },
+        { new: true }
+    );
+
+    // set the cookie options
+    const cookieOptions = {
+        httpOnly: true,
+        secure: true
+    };
+
+    // clear the cookies and send the response
+
+    return res
+            .status(200)
+            .clearCookie('accessToken', cookieOptions)
+            .clearCookie('refreshToken', cookieOptions)
+            .json(
+                new ApiResponse(200, {}, 'User Logged Out Successfully')
+            );
+});
 
 module.exports = {
     registerUser,
-    loginUser
+    loginUser,
+    getUserProfile,
+    logoutUser
 }
