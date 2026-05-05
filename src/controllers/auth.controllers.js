@@ -4,6 +4,23 @@ const User = require('../models/user.models');
 const ApiError = require('../utils/ApiError');
 
 
+const accessAndRefreshToken = async (userId) => {
+    try {
+        const user = await User.findById(userId);
+        const accessToken = user.generateAccessToken();
+        const refreshToken = user.generateRefreshToken();
+
+        user.refreshToken = refreshToken;
+
+        await user.save({validateBeforeSave: false});
+        return {accessToken, refreshToken};
+        
+    } catch(err) {
+        throw new ApiError(500, 'Something went wrong while generating tokens');
+    }
+}
+
+
 const registerUser = AsyncHandler(async (req, res) => {
     const {username, email, password, role = "user"} = req.body;
 
@@ -48,6 +65,52 @@ const registerUser = AsyncHandler(async (req, res) => {
 
 });
 
+const loginUser = AsyncHandler(async (req, res) => {
+
+    const { username, email, password } = req.body;
+
+    if(!password || (!username && !email)) {
+        throw new ApiError(400, 'Password and either username or email are required');
+    }
+
+    // Find the user by username or email
+    const user = await User.findOne({
+        $or: [ {username}, {email}]
+    });
+
+    if(!user) {
+        throw new ApiError(404, 'User not found with the provided username or email');
+    }
+
+    // validate the password
+    const isPasswordCorrect = await user.isPasswordCorrect(password);
+
+    if(!isPasswordCorrect) {
+        throw new ApiError(401, 'Invalid password');
+    }
+    
+    // Generate access and refresh tokens
+    const { accessToken, refreshToken } = await accessAndRefreshToken(user._id);
+
+    // Fetch the user data without password and refreshToken fields
+    const userData = await User.findById(user._id).select('-password -refreshToken');
+
+    // Strict the options for the cookie
+    const cookieOptions = {
+        httpOnly: true,
+        secure: true
+    }
+    
+    // Send the response with cookie
+    return res
+            .status(200)
+            .cookie('accessToken', accessToken, cookieOptions)
+            .cookie('refreshToken', refreshToken, cookieOptions)
+            .json(new ApiResponse(200, userData, 'User logged in successfully'));
+
+})
+
 module.exports = {
-    registerUser
+    registerUser,
+    loginUser
 }
